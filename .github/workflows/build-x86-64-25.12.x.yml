@@ -5,7 +5,7 @@ on:
       luci_version:
         description: "选择luci版本"
         required: false
-        default: "25.12.1"
+        default: "25.12.2"
         type: choice
         options:
           - 25.12.0
@@ -34,11 +34,41 @@ on:
         description: |
           是否编译 Docker 插件
         required: true
-        default: 'yes'
+        default: 'no'
         type: choice
         options:
           - 'yes'
           - 'no'
+      enable_mosdns:
+        description: "可选：MosDNS DNS 分流与加速"
+        required: false
+        type: boolean
+        default: false
+      enable_passwall2:
+        description: "可选：PassWall2 代理"
+        required: false
+        type: boolean
+        default: false
+      enable_openclash:
+        description: "可选：OpenClash 代理"
+        required: false
+        type: boolean
+        default: false
+      enable_ssr_plus:
+        description: "可选：SSR Plus / Mihomo 代理"
+        required: false
+        type: boolean
+        default: false
+      enable_homeproxy:
+        description: "可选：HomeProxy 代理"
+        required: false
+        type: boolean
+        default: false
+      enable_nikki:
+        description: "可选：Nikki 代理 (Mihomo 内核)"
+        required: false
+        type: boolean
+        default: false
       enable_pppoe:
         description: "是否配置PPPoE拨号信息?"
         required: true
@@ -91,6 +121,27 @@ jobs:
             echo "✅ 已追加 luci-app-store"
           else
             echo "❎ 未启用 luci-app-store"
+          fi
+
+      - name: Enable selected network plugins
+        run: |
+          if [ "${{ github.event.inputs.enable_mosdns }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-mosdns luci-i18n-mosdns-zh-cn"' >> shell/apk-custom-packages.sh
+          fi
+          if [ "${{ github.event.inputs.enable_passwall2 }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES geoview xray-core sing-box hysteria kmod-nft-socket kmod-nft-tproxy luci-app-passwall2 luci-i18n-passwall2-zh-cn"' >> shell/apk-custom-packages.sh
+          fi
+          if [ "${{ github.event.inputs.enable_openclash }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-openclash luci-compat kmod-tun kmod-inet-diag kmod-nft-tproxy bash curl ip-full unzip"' >> shell/apk-custom-packages.sh
+          fi
+          if [ "${{ github.event.inputs.enable_ssr_plus }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES kmod-nft-tproxy kmod-nft-socket xray-core naiveproxy luci-app-ssr-plus luci-i18n-ssr-plus-zh-cn"' >> shell/apk-custom-packages.sh
+          fi
+          if [ "${{ github.event.inputs.enable_homeproxy }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-i18n-homeproxy-zh-cn"' >> shell/apk-custom-packages.sh
+          fi
+          if [ "${{ github.event.inputs.enable_nikki }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-i18n-nikki-zh-cn"' >> shell/apk-custom-packages.sh
           fi
 
       - name: Build ImmortalWrt-x86-64-efi 25.12.x
