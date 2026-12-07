@@ -69,6 +69,16 @@ on:
         required: false
         type: boolean
         default: false
+      side_gateway_mode:
+        description: "旁网关：单网卡DHCP，关闭自身DHCP和IPv6公告，OpenClash保持关闭"
+        required: false
+        type: boolean
+        default: false
+      esxi_vmdk:
+        description: "额外生成按整数GiB对齐的ESXi导入用VMDK"
+        required: false
+        type: boolean
+        default: false
       enable_pppoe:
         description: "是否配置PPPoE拨号信息?"
         required: true
@@ -105,6 +115,22 @@ jobs:
           echo "您设置的路由器管理地址是:${{ github.event.inputs.custom_router_ip }}"
           # 后续步骤会将该文件映射到路由器/etc/config/custom_router_ip.txt 以便用于开机脚本99-custom.sh读取用户设置的ip
       
+      - name: Handle side-gateway mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.side_gateway_mode }}" != "true" ]]; then
+            echo "Standard router mode."
+            exit 0
+          fi
+          if [[ "${{ inputs.enable_pppoe }}" == "yes" ]]; then
+            echo "side_gateway_mode cannot be combined with PPPoE."
+            exit 1
+          fi
+          cp "${{ github.workspace }}/x86-64/side-gateway-uci-defaults.sh" "${{ github.workspace }}/files/etc/uci-defaults/zz-side-gateway"
+          chmod +x "${{ github.workspace }}/files/etc/uci-defaults/zz-side-gateway"
+          echo "Side-gateway first-boot defaults prepared."
+
       - name: Validate PPPoE Inputs
         run: |
           if [[ "${{ inputs.enable_pppoe }}" == "yes" ]]; then
@@ -179,20 +205,39 @@ jobs:
             -e PPPOE_ACCOUNT=${{ inputs.pppoe_account }} \
             -e PPPOE_PASSWORD=${{ inputs.pppoe_password }} \
           immortalwrt/imagebuilder:x86-64-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
-          
+
+      - name: Build ESXi-ready VMDK
+        shell: bash
+        if: ${{ inputs.esxi_vmdk }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils gdisk
+          image=$(find "${{ github.workspace }}/bin/targets/x86/64" -name '*squashfs-combined-efi.img.gz' -print -quit)
+          test -n "$image"
+          bash "${{ github.workspace }}/x86-64/export-esxi-vmdk.sh" "$image"
 
       - name: Create info
         run: |
           cat > ${{ github.workspace }}/router-info.md <<EOF
-          ## 📡 路由器后台信息
-          <a href="https://wkdaily.cpolar.cn/archives/1">
-           <img src="https://img.shields.io/badge/若下载慢可套用国内加速站下载-FC7C0D?logo=github&logoColor=fff&labelColor=000&style=for-the-badge"/>
-          </a>
-          
+          ## 📡 OpenWrt 构建信息
+          EOF
+          if [[ "${{ inputs.side_gateway_mode }}" == "true" ]]; then
+            cat >> "${{ github.workspace }}/router-info.md" <<EOF
+
+          #### 旁网关模式
+          - 单网卡 DHCP 获取地址；不运行 DHCPv4 或 IPv6 RA
+          - OpenClash 已预装，默认关闭，等待配置后再启用
+          - 首次上电只应连接一张隔离网卡
+          EOF
+          else
+            cat >> "${{ github.workspace }}/router-info.md" <<EOF
+
           - 🏠 **后台地址**: ${{ github.event.inputs.custom_router_ip }}
           - 👤 **用户名**: root
           - 🔑 **密码**: 无
           EOF
+          fi
 
           if [ "${{ github.event.inputs.include_docker }}" == "yes" ]; then
             extra_content="#### 默认带docker"
@@ -204,10 +249,12 @@ jobs:
       - name: Upload ImmortWrt as release assets
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: Autobuild-x86-64
+          tag_name: ${{ inputs.side_gateway_mode && 'Autobuild-x86-64-side-gateway' || 'Autobuild-x86-64' }}
           body_path: ${{ github.workspace }}/router-info.md
           files: |
             ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
+            ${{ github.workspace }}/bin/targets/x86/64/*.vmdk
+            ${{ github.workspace }}/bin/targets/x86/64/*.vmdk.sha256
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
