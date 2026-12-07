@@ -2,7 +2,8 @@
 set -euo pipefail
 
 image=$1
-output_dir=$(dirname -- "$image")
+output_dir=${2:?Provide a writable output directory}
+mkdir -p -- "$output_dir"
 work_dir=$(mktemp -d)
 trap 'rm -r -- "$work_dir"' EXIT
 raw="$work_dir/firmware.raw"

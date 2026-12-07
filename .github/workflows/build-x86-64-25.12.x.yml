@@ -215,7 +215,7 @@ jobs:
           sudo apt-get install -y qemu-utils gdisk
           image=$(find "${{ github.workspace }}/bin/targets/x86/64" -name '*squashfs-combined-efi.img.gz' -print -quit)
           test -n "$image"
-          bash "${{ github.workspace }}/x86-64/export-esxi-vmdk.sh" "$image"
+          bash "${{ github.workspace }}/x86-64/export-esxi-vmdk.sh" "$image" "${{ github.workspace }}/esxi-output"
 
       - name: Create info
         run: |
@@ -227,7 +227,7 @@ jobs:
 
           #### 旁网关模式
           - 单网卡 DHCP 获取地址；不运行 DHCPv4 或 IPv6 RA
-          - OpenClash 已预装，默认关闭，等待配置后再启用
+          - 如果选择了 OpenClash，首次启动时保持关闭，等待配置后再启用
           - 首次上电只应连接一张隔离网卡
           EOF
           else
@@ -253,8 +253,8 @@ jobs:
           body_path: ${{ github.workspace }}/router-info.md
           files: |
             ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
-            ${{ github.workspace }}/bin/targets/x86/64/*.vmdk
-            ${{ github.workspace }}/bin/targets/x86/64/*.vmdk.sha256
+            ${{ github.workspace }}/esxi-output/*.vmdk
+            ${{ github.workspace }}/esxi-output/*.vmdk.sha256
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
